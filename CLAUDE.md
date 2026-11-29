@@ -42,9 +42,12 @@ whether something is sensitive, ask instead of committing.**
 
 Astro photo/blog site, served through a Cloudflare tunnel.
 
-- **Strip EXIF from every image before committing.** Trip photos carry GPS
+- **Strip EXIF *and* XMP from every image before committing.** Trip photos carry GPS
   coordinates by default; that is home/travel location data in a public
   repo, and history rewrites are the only way to remove it afterward.
+  Editors such as digiKam also write XMP history that records the original
+  local file path (including the Windows username); `exiftool -all= <file>`
+  removes both.
 - The Cloudflare tunnel token belongs in a gitignored `.env`
   (`CLOUDFLARE_TUNNEL_TOKEN`), never in `docker-compose.yml`. It was
   committed once and required a history scrub.

@@ -9,3 +9,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+
+  # cloudflared is pinned in docker-compose.yml, which the docker ecosystem
+  # (Dockerfiles only) never reads.
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
