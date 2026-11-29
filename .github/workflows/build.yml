@@ -1,0 +1,61 @@
+name: Build & header check
+
+# The site had no CI beyond CodeQL, so Dependabot bumps (and nginx changes)
+# were merged without anything building them. This builds the Astro site
+# and the production image, then checks the headers nginx actually sends.
+
+on:
+  pull_request:
+    branches: [ "main" ]
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build production image
+        run: docker build -t trailmike-web:ci .
+
+      - name: Validate nginx config
+        run: docker run --rm trailmike-web:ci nginx -t
+
+      - name: Check headers on a page and on a static asset
+        run: |
+          docker run -d --name web -p 8080:80 trailmike-web:ci
+          for i in $(seq 1 20); do curl -sf http://localhost:8080/ >/dev/null && break; sleep 1; done
+          fail=0
+          for path in / /favicon.svg; do
+            headers="$(curl -sfI "http://localhost:8080${path}")"
+            for h in content-security-policy x-frame-options x-content-type-options referrer-policy; do
+              if ! printf '%s' "$headers" | grep -qi "^${h}:"; then
+                echo "::error::${path} is missing ${h}"; fail=1
+              fi
+            done
+          done
+          cc="$(curl -sfI http://localhost:8080/favicon.svg | grep -ci '^cache-control:')"
+          if [ "$cc" -ne 1 ]; then echo "::error::/favicon.svg sent ${cc} Cache-Control headers, expected 1"; fail=1; fi
+          docker logs web
+          exit $fail
+
+      - name: Tear down
+        if: always()
+        run: docker rm -f web || true
